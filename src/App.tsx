@@ -4,6 +4,8 @@ import { salePaymentLabel } from './domain';
 import { MODULE_TITLES } from './constants';
 import { BusinessLogo, Icon, UserAvatar } from './components';
 import type { ModuleKey } from './types';
+import { AccessExpired } from './AccessExpired';
+import { AVAILABILITY_EVENT, getAvailability, type AvailabilityState } from './availability';
 import { EntryScreen } from './EntryScreen';
 import { Sidebar } from './Sidebar';
 import { Dashboard } from './modules/Dashboard';
@@ -25,6 +27,18 @@ function routeFromLocation(): ModuleKey | null {
 export default function App() {
   const [route, setRoute] = useState<ModuleKey>(() => routeFromLocation() || 'dashboard');
   const [entered, setEntered] = useState(() => routeFromLocation() !== null);
+  const [availability, setAvailability] = useState<AvailabilityState>(() => getAvailability());
+
+  useEffect(() => {
+    // Read the latest probe result on mount as well, so a state change that
+    // resolved before this effect subscribed is not missed.
+    setAvailability(getAvailability());
+    const onAvailability = (event: Event) => {
+      setAvailability((event as CustomEvent<{ state: AvailabilityState }>).detail.state);
+    };
+    window.addEventListener(AVAILABILITY_EVENT, onAvailability);
+    return () => window.removeEventListener(AVAILABILITY_EVENT, onAvailability);
+  }, []);
 
   useEffect(() => {
     const onPopState = () => {
@@ -50,6 +64,8 @@ export default function App() {
     setEntered(true);
   };
 
+  if (availability === 'unavailable') return <AccessExpired/>;
+  if (availability === 'unknown') return <div className="access-gate" aria-hidden="true"/>;
   if (!entered) return <EntryScreen onEnter={enter}/>;
   return <AppShell module={route} navigate={navigate}/>;
 }
