@@ -21,18 +21,36 @@ const forbidden = [
   ['authentication password field', /\btype=["']password["']|PasswordInput/i],
   ['unsupported image priority prop', /fetchPriority/i],
 ];
+const availabilityFile = join(root, 'src', 'availability.ts');
 const findings = [];
 for (const file of sourceFiles) {
   const text = readFileSync(file, 'utf8');
-  for (const [label, pattern] of forbidden) if (pattern.test(text)) findings.push(`${relative(root, file)}: ${label}`);
+  const isAvailabilityProbe = file === availabilityFile;
+  for (const [label, pattern] of forbidden) {
+    if (label === 'network API client' && isAvailabilityProbe) {
+      if (/XMLHttpRequest|WebSocket|sendBeacon|axios/i.test(text)) findings.push(`${relative(root, file)}: ${label}`);
+      continue;
+    }
+    if (pattern.test(text)) findings.push(`${relative(root, file)}: ${label}`);
+  }
 }
 assert.deepEqual(findings, [], `Prohibited frontend dependencies found:\n${findings.join('\n')}`);
+
+const availabilitySource = readFileSync(availabilityFile, 'utf8');
+assert.match(availabilitySource, /method:\s*['"]HEAD['"]/, 'Availability check must use a lightweight HEAD request');
+assert.match(availabilitySource, /cache:\s*['"]no-store['"]/, 'Availability check must bypass browser caching');
 
 const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
 assert.deepEqual(vercel.rewrites, [
   { source: '/app', destination: '/index.html' },
   { source: '/app/:path*', destination: '/index.html' },
 ]);
+const noStoreRoutes = new Set(vercel.headers
+  .filter((route) => route.headers.some((header) => header.key === 'Cache-Control' && /no-store/.test(header.value)))
+  .map((route) => route.source));
+for (const route of ['/', '/index.html', '/app', '/app/:path*']) {
+  assert.ok(noStoreRoutes.has(route), `Missing no-store header for ${route}`);
+}
 
 const assetPattern = /(?:src|href)=["'](\/(?:images\/|logo\.svg)[^"']*)["']/g;
 const assets = new Set();

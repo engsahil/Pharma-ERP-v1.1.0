@@ -90,6 +90,12 @@ For a self-managed Vercel project, import the source repository and use:
 
 No hosted Vercel deployment has been performed in this workspace. Hosting the static files does not add persistence, authentication, or synchronization.
 
+### Pause/resume availability
+
+The app checks the existing `/` URL with a lightweight `HEAD` request every 60 seconds, using `cache: "no-store"`, and also checks on focus, visibility, page restore, and browser-online events. A failed or non-2xx response makes the root element natively `inert`, preventing pointer and keyboard operation without changing the visual UI. A later successful response removes that state automatically. HTML and SPA routes use `Cache-Control: no-cache, no-store, must-revalidate`.
+
+This is an availability aid, not a security boundary or a way to unload already-running JavaScript. The probe relies on Vercel's documented paused response and cannot override Vercel's own CDN cache policy. A tab running an older cached bundle must load the updated app once while Vercel is live to gain this behavior. A browser error page created while the deployment is paused cannot execute the monitor to recover itself after resume; new navigation after resume works normally. Automatic recovery of that specific error page would require additional platform or browser infrastructure, which is not introduced here. No hosted Vercel pause/resume test has been performed.
+
 ## Source layout
 
 - `src/App.tsx` — route shell, entry flow, global search, notifications, and profile menus.
